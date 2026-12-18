@@ -42,7 +42,7 @@ pub fn credential_minted(
     course_id: &Symbol,
     credential_id: u64,
     score: u32,
-    metadata_uri: &Symbol,
+    metadata_uri: &soroban_sdk::String,
 ) {
     let topics = (
         Symbol::new(env, "credential_minted"),
@@ -116,7 +116,11 @@ pub fn credential_renewed(env: &Env, credential_id: u64, new_expiry: u32) {
 /// slot as `credential_renewed`, so the lifecycle of one credential can be
 /// traced with a single topic filter.
 /// Data: (new_metadata_uri,)
-pub fn credential_metadata_updated(env: &Env, credential_id: u64, new_metadata_uri: &Symbol) {
+pub fn credential_metadata_updated(
+    env: &Env,
+    credential_id: u64,
+    new_metadata_uri: &soroban_sdk::String,
+) {
     let topics = (
         Symbol::new(env, "credential_metadata_updated"),
         credential_id,

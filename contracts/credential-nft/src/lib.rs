@@ -14,7 +14,10 @@ use metadata::{
 };
 use mint::validate_metadata_uri;
 use soroban_sdk::xdr::ToXdr;
-use soroban_sdk::{contract, contracterror, contractimpl, Address, BytesN, Env, Symbol, Vec};
+use soroban_sdk::{
+    contract, contracterror, contractimpl, Address, BytesN, Env, String as SorobanString, Symbol,
+    Vec,
+};
 
 /// Subset of the progress-tracker interface used to verify course completion
 /// and the score a credential claims.
@@ -215,7 +218,7 @@ impl CredentialNft {
         to: Address,
         course_id: Symbol,
         score: u32,
-        metadata_uri: Symbol,
+        metadata_uri: SorobanString,
     ) -> Result<u64, ContractError> {
         Self::ensure_not_paused(&env)?;
         caller.require_auth();
@@ -295,7 +298,7 @@ impl CredentialNft {
     pub fn update_credential_metadata(
         env: Env,
         credential_id: u64,
-        new_metadata_uri: Symbol,
+        new_metadata_uri: SorobanString,
     ) -> Result<(), ContractError> {
         Self::ensure_not_paused(&env)?;
         let admin: Address = env
@@ -820,7 +823,7 @@ impl CredentialNft {
                 .persistent()
                 .get::<_, CredentialInfo>(&cred_key)
             {
-                info.metadata_uri = cert_uri.clone();
+                info.metadata_uri = SorobanString::from_str(&env, uri_str);
                 metadata::write_entry(&env, &cred_key, &info);
             }
         }
@@ -2930,8 +2933,9 @@ mod tests {
 
         let learner = Address::generate(&env);
         let course_id = Symbol::new(&env, "rust_101");
-        let uri = Symbol::new(&env, "ipfs_Qm123");
+        let uri = SorobanString::from_str(&env, "ipfs://Qm1234567890abcdef");
         let cred_id = client.mint_credential(&admin, &learner, &course_id, &85, &uri);
+        assert_eq!(client.get_credential(&cred_id).unwrap().metadata_uri, uri);
 
         assert_eq!(
             client.try_renew_credential(&cred_id, &50),

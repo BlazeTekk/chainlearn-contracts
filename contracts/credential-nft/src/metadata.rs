@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address, Env, IntoVal, Symbol, Val, Vec};
+use soroban_sdk::{contracttype, Address, Env, IntoVal, String as SorobanString, Symbol, Val, Vec};
 
 /// Role-based access control roles, matching learn-token (#551).
 #[contracttype]
@@ -32,7 +32,7 @@ pub struct CredentialInfo {
     /// Whether the credential has been revoked.
     pub revoked: bool,
     /// URI pointing to off-chain metadata (e.g., IPFS).
-    pub metadata_uri: Symbol,
+    pub metadata_uri: SorobanString,
     /// Optional expiration ledger height (0 = no expiration) (#193).
     pub expires_at: u32,
 }
