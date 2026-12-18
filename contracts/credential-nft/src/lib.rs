@@ -46,6 +46,8 @@ pub enum ContractError {
     InvalidScore = 6,
     /// Metadata URI is empty, too short, or has an invalid scheme (#553).
     InvalidMetadataUri = 7,
+    /// Renewal expiry ledger height must be 0 or in the future (#712).
+    InvalidExpiry = 8,
 }
 
 /// NFT credential contract for ChainLearn course certificates.
@@ -2916,5 +2918,28 @@ mod tests {
         assert!(client
             .try_revoke_role(&nobody, &AdminRole::Minter, &minter)
             .is_err());
+    }
+
+    #[test]
+    fn test_renew_credential_rejects_past_expiry() {
+        let env = Env::default();
+        let (admin, contract_id, _tracker_id) = setup_contract(&env);
+        let client = CredentialNftClient::new(&env, &contract_id);
+        env.mock_all_auths();
+        env.ledger().with_mut(|l| l.sequence_number = 100);
+
+        let learner = Address::generate(&env);
+        let course_id = Symbol::new(&env, "rust_101");
+        let uri = Symbol::new(&env, "ipfs_Qm123");
+        let cred_id = client.mint_credential(&admin, &learner, &course_id, &85, &uri);
+
+        assert_eq!(
+            client.try_renew_credential(&cred_id, &50),
+            Err(Ok(ContractError::InvalidExpiry))
+        );
+        assert_eq!(
+            client.try_renew_credential(&cred_id, &100),
+            Err(Ok(ContractError::InvalidExpiry))
+        );
     }
 }

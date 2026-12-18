@@ -294,6 +294,9 @@ pub fn renew_credential(env: &Env, credential_id: u64, new_expiry: u32) -> Resul
     if info.revoked {
         return Err(ContractError::AlreadyInitialized); // cannot renew revoked credential
     }
+    if new_expiry != 0 && new_expiry <= env.ledger().sequence() {
+        return Err(ContractError::InvalidExpiry);
+    }
 
     info.expires_at = new_expiry;
     crate::metadata::write_entry(env, &CredentialDataKey::Credential(credential_id), &info);
