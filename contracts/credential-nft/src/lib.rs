@@ -89,6 +89,25 @@ impl CredentialNft {
         Ok(())
     }
 
+    /// Update the configured ProgressTracker contract address (admin only, #710).
+    pub fn set_progress_tracker(
+        env: Env,
+        admin: Address,
+        progress_tracker: Address,
+    ) -> Result<(), ContractError> {
+        admin.require_auth();
+        let stored_admin: Address = env
+            .storage()
+            .persistent()
+            .get(&CredentialDataKey::Admin)
+            .ok_or(ContractError::NotInitialized)?;
+        if admin != stored_admin {
+            return Err(ContractError::NotAuthorized);
+        }
+        metadata::write_entry(&env, &CredentialDataKey::ProgressTracker, &progress_tracker);
+        Ok(())
+    }
+
     /// Returns whether the contract has been initialized (#240).
     ///
     /// Read-only: performs a single storage existence check and never
@@ -780,7 +799,18 @@ impl CredentialNft {
 
         // Check if credential exists for learner & course, or verify eligibility
         let dup_key = CredentialDataKey::CourseCredential(learner.clone(), course_id.clone());
-        if !env.storage().persistent().has(&dup_key) {
+        if let Some(cred_id) = env.storage().persistent().get::<_, u64>(&dup_key) {
+            let cred_key = CredentialDataKey::Credential(cred_id);
+            if let Some(info) = env
+                .storage()
+                .persistent()
+                .get::<_, CredentialInfo>(&cred_key)
+            {
+                if info.revoked {
+                    return Err(ContractError::NotFound);
+                }
+            }
+        } else {
             let progress_tracker: Address = env
                 .storage()
                 .persistent()
@@ -2925,6 +2955,33 @@ mod tests {
 
     #[test]
     fn test_renew_credential_rejects_past_expiry() {
+    fn test_generate_certificate_preserves_metadata_uri_and_rejects_revoked() {
+        let env = Env::default();
+        let (admin, contract_id, tracker_id) = setup_contract(&env);
+        let client = CredentialNftClient::new(&env, &contract_id);
+        let tracker = ProgressTrackerClient::new(&env, &tracker_id);
+        env.mock_all_auths();
+
+        let learner = Address::generate(&env);
+        let course = Symbol::new(&env, "RUST101");
+        let original_uri = Symbol::new(&env, "ipfs_orig");
+        let cred_id = client.mint_credential(&admin, &learner, &course, &original_uri);
+        assert_eq!(client.get_credential(&cred_id).metadata_uri, original_uri);
+
+        let _ = tracker;
+        let cert_uri = client.generate_certificate(&learner, &course);
+        assert_ne!(cert_uri, original_uri);
+        assert_eq!(client.get_credential(&cred_id).metadata_uri, original_uri);
+
+        client.revoke_credential(&cred_id);
+        let learner2 = Address::generate(&env);
+        let cred_id2 = client.mint_credential(&admin, &learner2, &course, &original_uri);
+        client.revoke_credential(&cred_id2);
+        assert!(client.try_generate_certificate(&learner2, &course).is_err());
+    }
+
+    #[test]
+    fn test_revoke_frees_dedup_slot_for_remint() {
         let env = Env::default();
         let (admin, contract_id, _tracker_id) = setup_contract(&env);
         let client = CredentialNftClient::new(&env, &contract_id);
@@ -2945,5 +3002,16 @@ mod tests {
             client.try_renew_credential(&cred_id, &100),
             Err(Ok(ContractError::InvalidExpiry))
         );
+
+        let learner = Address::generate(&env);
+        let course = Symbol::new(&env, "RUST101");
+        let uri = Symbol::new(&env, "ipfs_uri");
+        let cred_id = client.mint_credential(&admin, &learner, &course, &uri);
+        client.revoke_credential(&cred_id);
+
+        // Dedup slot was freed on revocation, so re-minting succeeds
+        let reminted_id = client.mint_credential(&admin, &learner, &course, &uri);
+        assert_ne!(reminted_id, cred_id);
+        assert!(client.is_credential_valid(&reminted_id));
     }
 }
